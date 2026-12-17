@@ -2,10 +2,10 @@ package com.example.spring.service.implementation;
 
 import com.example.spring.dto.account.AccountRequest;
 import com.example.spring.dto.account.AccountResponse;
-import com.example.spring.model.Account;
 import com.example.spring.exception.BusinessException;
 import com.example.spring.exception.DuplicateResourceException;
 import com.example.spring.exception.ResourceNotFoundException;
+import com.example.spring.model.Account;
 import com.example.spring.repository.AccountRepository;
 import com.example.spring.service.interfaces.AccountService;
 import lombok.RequiredArgsConstructor;

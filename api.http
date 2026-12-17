@@ -1,0 +1,105 @@
+### Banking API requests (Phase 1 CRUD)
+### Base URL: http://localhost:8080
+
+@baseUrl = http://localhost:8080
+
+##########################################################################
+# CUSTOMERS  /api/customers
+##########################################################################
+
+### List all customers
+GET {{baseUrl}}/api/customers
+
+### Get customer by id
+GET {{baseUrl}}/api/customers/1
+
+### Create customer (201)
+# fullName: 4-255 chars, email valid, phoneNumber: 0 + 8-9 digits
+POST {{baseUrl}}/api/customers/create
+Content-Type: application/json
+
+{
+  "fullName": "Alice Johnson",
+  "email": "alice@example.com",
+  "phoneNumber": "011223344"
+}
+
+### Update customer (PATCH - all fields required by CustomerRequest)
+PATCH {{baseUrl}}/api/customers/1/update
+Content-Type: application/json
+
+{
+  "fullName": "Alice Smith",
+  "email": "alice.smith@example.com",
+  "phoneNumber": "011223345"
+}
+
+### Delete customer
+DELETE {{baseUrl}}/api/customers/1/delete
+
+##########################################################################
+# ACCOUNTS  /api/accounts
+##########################################################################
+
+### List all accounts
+GET {{baseUrl}}/api/accounts
+
+### Get account by id
+GET {{baseUrl}}/api/accounts/1
+
+### Create account (201) - balance >= 0
+POST {{baseUrl}}/api/accounts/create
+Content-Type: application/json
+
+{
+  "accountName": "alice-savings",
+  "balance": 0.00
+}
+
+### Update account (PUT - replaces name and balance)
+PUT {{baseUrl}}/api/accounts/1/update
+Content-Type: application/json
+
+{
+  "accountName": "alice-checking",
+  "balance": 150.75
+}
+
+### Delete account (400 if balance > 0)
+DELETE {{baseUrl}}/api/accounts/1/delete
+
+##########################################################################
+# ERROR EXAMPLES
+##########################################################################
+
+### Validation error -> 400 (short name, bad email, bad phone)
+POST {{baseUrl}}/api/customers/create
+Content-Type: application/json
+
+{
+  "fullName": "Al",
+  "email": "not-an-email",
+  "phoneNumber": "12345"
+}
+
+### Not found -> 404
+GET {{baseUrl}}/api/customers/9999
+
+### Duplicate email -> 409
+POST {{baseUrl}}/api/customers/create
+Content-Type: application/json
+
+{
+  "fullName": "Alice Johnson",
+  "email": "alice@example.com",
+  "phoneNumber": "099988877"
+}
+
+### Malformed JSON -> 400
+POST {{baseUrl}}/api/customers/create
+Content-Type: application/json
+
+{ this is not json
+
+### Type mismatch -> 400 (non-numeric id)
+GET {{baseUrl}}/api/accounts/abc

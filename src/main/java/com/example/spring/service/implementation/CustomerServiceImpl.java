@@ -2,9 +2,9 @@ package com.example.spring.service.implementation;
 
 import com.example.spring.dto.customer.CustomerRequest;
 import com.example.spring.dto.customer.CustomerResponse;
-import com.example.spring.model.Customer;
 import com.example.spring.exception.DuplicateResourceException;
 import com.example.spring.exception.ResourceNotFoundException;
+import com.example.spring.model.Customer;
 import com.example.spring.repository.CustomerRepository;
 import com.example.spring.service.interfaces.CustomerService;
 import lombok.RequiredArgsConstructor;

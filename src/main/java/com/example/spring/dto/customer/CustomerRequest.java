@@ -5,10 +5,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-
 public record CustomerRequest(
         @NotBlank(message = "Full name field is required")
-        @Size(min = 4, max = 255, message = "Full name must be between 4 to 255 characters")
+        @Size(min = 4, max = 255, message = "Full name must be between 4 and 255 characters")
         String fullName,
 
         @NotBlank(message = "Email field is required")
@@ -20,6 +19,5 @@ public record CustomerRequest(
                 regexp = "^0\\d{8,9}$",
                 message = "Invalid phone number format"
         )
-        String phoneNumber
-) {
+        String phoneNumber) {
 }

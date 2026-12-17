@@ -1,7 +1,10 @@
 package com.example.spring;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -9,13 +12,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
@@ -32,161 +34,140 @@ class ApiIntegrationTest {
 		return "user-" + UUID.randomUUID() + "@example.com";
 	}
 
-	private void register(String email, String password) throws Exception {
-		mockMvc.perform(post("/api/customers")
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"fullName\":\"Test User\",\"email\":\"" + email
-								+ "\",\"password\":\"" + password + "\"}"))
-				.andExpect(status().isCreated());
+	private String uniquePhone() {
+		int digits = Math.abs(UUID.randomUUID().hashCode()) % 100_000_000;
+		return String.format("0%08d", digits);
 	}
 
-	private String login(String email, String password) throws Exception {
-		MvcResult result = mockMvc.perform(post("/api/auth/login")
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
-				.andExpect(status().isOk())
-				.andReturn();
-		return objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("token").asText();
+	private String uniqueAccountName(String prefix) {
+		return prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
 	}
 
-	private long ownCustomerId(String token) throws Exception {
-		MvcResult result = mockMvc.perform(get("/api/customers")
-						.header("Authorization", "Bearer " + token))
-				.andExpect(status().isOk())
+	private long createCustomer(String email) throws Exception {
+		MvcResult result = mockMvc.perform(post("/api/customers/create")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"fullName\":\"Alice Johnson\",\"email\":\"" + email
+								+ "\",\"phoneNumber\":\"" + uniquePhone() + "\"}"))
+				.andExpect(status().isCreated())
 				.andReturn();
-		JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-		return body.get(0).get("id").asLong();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+	}
+
+	private long createAccount(String accountName, String balance) throws Exception {
+		MvcResult result = mockMvc.perform(post("/api/accounts/create")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"accountName\":\"" + accountName + "\",\"balance\":" + balance + "}"))
+				.andExpect(status().isCreated())
+				.andReturn();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
 	}
 
 	@Test
-	void registerReturnsCreated() throws Exception {
+	void createAndGetCustomer() throws Exception {
 		String email = uniqueEmail();
-		mockMvc.perform(post("/api/customers")
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"fullName\":\"New User\",\"email\":\"" + email
-								+ "\",\"password\":\"password123\"}"))
-				.andExpect(status().isCreated())
+		long id = createCustomer(email);
+
+		mockMvc.perform(get("/api/customers/" + id))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(id))
 				.andExpect(jsonPath("$.email").value(email));
+
+		mockMvc.perform(get("/api/customers"))
+				.andExpect(status().isOk());
 	}
 
 	@Test
 	void duplicateEmailReturnsConflict() throws Exception {
 		String email = uniqueEmail();
-		register(email, "password123");
-		mockMvc.perform(post("/api/customers")
+		createCustomer(email);
+
+		mockMvc.perform(post("/api/customers/create")
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"fullName\":\"Dup\",\"email\":\"" + email
-								+ "\",\"password\":\"password123\"}"))
+						.content("{\"fullName\":\"Duplicate User\",\"email\":\"" + email
+								+ "\",\"phoneNumber\":\"" + uniquePhone() + "\"}"))
 				.andExpect(status().isConflict());
 	}
 
 	@Test
-	void loginWithWrongPasswordReturns401() throws Exception {
+	void validationErrorReturnsBadRequest() throws Exception {
+		mockMvc.perform(post("/api/customers/create")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"fullName\":\"Al\",\"email\":\"not-an-email\",\"phoneNumber\":\"12345\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.fullName").exists())
+				.andExpect(jsonPath("$.errors.email").exists())
+				.andExpect(jsonPath("$.errors.phoneNumber").exists());
+	}
+
+	@Test
+	void updateAndDeleteCustomer() throws Exception {
 		String email = uniqueEmail();
-		register(email, "password123");
-		mockMvc.perform(post("/api/auth/login")
+		long id = createCustomer(email);
+		String newEmail = uniqueEmail();
+
+		mockMvc.perform(patch("/api/customers/" + id + "/update")
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"email\":\"" + email + "\",\"password\":\"wrong-password\"}"))
-				.andExpect(status().isUnauthorized());
-	}
+						.content("{\"fullName\":\"Alice Smith\",\"email\":\"" + newEmail
+								+ "\",\"phoneNumber\":\"" + uniquePhone() + "\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.fullName").value("Alice Smith"))
+				.andExpect(jsonPath("$.email").value(newEmail));
 
-	@Test
-	void protectedEndpointWithoutTokenReturns401() throws Exception {
-		mockMvc.perform(get("/api/customers"))
-				.andExpect(status().isUnauthorized());
-	}
+		mockMvc.perform(delete("/api/customers/" + id + "/delete"))
+				.andExpect(status().isOk());
 
-	@Test
-	void userCannotAccessAnotherUsersAccount() throws Exception {
-		String emailA = uniqueEmail();
-		String emailB = uniqueEmail();
-		register(emailA, "password123");
-		register(emailB, "password123");
-		String tokenA = login(emailA, "password123");
-		String tokenB = login(emailB, "password123");
-
-		long customerIdA = ownCustomerId(tokenA);
-		MvcResult createResult = mockMvc.perform(post("/api/accounts")
-						.header("Authorization", "Bearer " + tokenA)
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"accountName\":\"acc-a\",\"customerId\":" + customerIdA + "}"))
-				.andExpect(status().isCreated())
-				.andReturn();
-		long accountId = objectMapper.readTree(createResult.getResponse().getContentAsString())
-				.get("id").asLong();
-
-		mockMvc.perform(get("/api/accounts/" + accountId)
-						.header("Authorization", "Bearer " + tokenB))
+		mockMvc.perform(get("/api/customers/" + id))
 				.andExpect(status().isNotFound());
 	}
 
 	@Test
-	void depositAndHistoryWork() throws Exception {
-		String email = uniqueEmail();
-		register(email, "password123");
-		String token = login(email, "password123");
-		long customerId = ownCustomerId(token);
+	void createAndUpdateAccount() throws Exception {
+		long id = createAccount(uniqueAccountName("savings"), "0.00");
 
-		MvcResult accResult = mockMvc.perform(post("/api/accounts")
-						.header("Authorization", "Bearer " + token)
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"accountName\":\"acc-1\",\"customerId\":" + customerId + "}"))
-				.andExpect(status().isCreated())
-				.andReturn();
-		long accountId = objectMapper.readTree(accResult.getResponse().getContentAsString())
-				.get("id").asLong();
-
-		mockMvc.perform(post("/api/accounts/" + accountId + "/deposit")
-						.header("Authorization", "Bearer " + token)
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"amount\":25.50}"))
+		mockMvc.perform(get("/api/accounts/" + id))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.type").value("DEPOSIT"))
-				.andExpect(jsonPath("$.balanceAfter").value(25.50));
+				.andExpect(jsonPath("$.balance").value(0.00));
 
-		mockMvc.perform(get("/api/accounts/" + accountId + "/transactions?page=0&size=10")
-						.header("Authorization", "Bearer " + token))
+		mockMvc.perform(put("/api/accounts/" + id + "/update")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"accountName\":\"" + uniqueAccountName("checking")
+								+ "\",\"balance\":150.75}"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.totalElements").value(1));
+				.andExpect(jsonPath("$.balance").value(150.75));
+
+		mockMvc.perform(get("/api/accounts"))
+				.andExpect(status().isOk());
 	}
 
 	@Test
-	void frozenAccountRejectsDepositUntilUnfrozen() throws Exception {
-		String email = uniqueEmail();
-		register(email, "password123");
-		String token = login(email, "password123");
-		long customerId = ownCustomerId(token);
-
-		MvcResult accResult = mockMvc.perform(post("/api/accounts")
-						.header("Authorization", "Bearer " + token)
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"accountName\":\"acc-freeze\",\"customerId\":" + customerId + "}"))
-				.andExpect(status().isCreated())
-				.andReturn();
-		long accountId = objectMapper.readTree(accResult.getResponse().getContentAsString())
-				.get("id").asLong();
-
-		mockMvc.perform(post("/api/accounts/" + accountId + "/freeze")
-						.header("Authorization", "Bearer " + token))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("FROZEN"));
-
-		mockMvc.perform(post("/api/accounts/" + accountId + "/deposit")
-						.header("Authorization", "Bearer " + token)
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"amount\":10.00}"))
+	void deleteAccountWithBalanceIsRejectedAndZeroBalanceSucceeds() throws Exception {
+		long withBalance = createAccount(uniqueAccountName("has-money"), "10.00");
+		mockMvc.perform(delete("/api/accounts/" + withBalance + "/delete"))
 				.andExpect(status().isBadRequest());
 
-		mockMvc.perform(post("/api/accounts/" + accountId + "/unfreeze")
-						.header("Authorization", "Bearer " + token))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("ACTIVE"));
-
-		mockMvc.perform(post("/api/accounts/" + accountId + "/deposit")
-						.header("Authorization", "Bearer " + token)
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"amount\":10.00}"))
+		long emptyAccount = createAccount(uniqueAccountName("empty"), "0.00");
+		mockMvc.perform(delete("/api/accounts/" + emptyAccount + "/delete"))
 				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/accounts/" + emptyAccount))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void duplicateAccountNameReturnsConflict() throws Exception {
+		String name = uniqueAccountName("dup-account");
+		createAccount(name, "0.00");
+
+		mockMvc.perform(post("/api/accounts/create")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"accountName\":\"" + name + "\",\"balance\":0.00}"))
+				.andExpect(status().isConflict());
+	}
+
+	@Test
+	void notFoundReturns404() throws Exception {
+		mockMvc.perform(get("/api/customers/999999"))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(get("/api/accounts/999999"))
+				.andExpect(status().isNotFound());
 	}
 }
