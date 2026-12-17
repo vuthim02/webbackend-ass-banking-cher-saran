@@ -11,6 +11,7 @@ public record CustomerResponse(
         String phoneNumber,
         Instant createdAt,
         Instant updatedAt) {
+
     public static CustomerResponse fromEntity(Customer customer) {
         return new CustomerResponse(
                 customer.getId(),
